@@ -1,7 +1,7 @@
 <header>
   <h1>First-half BTTS scanner</h1>
   <p>Today's matches where teams had both teams scoring in the <b>1st half</b> in at least
-    <b>{{ threshold() }}</b> of their last 5 finished matches.</p>
+    <b>{{ threshold() }}</b> of their last 5 finished matches. Data: football-data.org.</p>
 </header>
 
 <section class="controls">
@@ -22,7 +22,7 @@
     </select>
   </label>
   <label class="grow">League / country filter
-    <input type="text" placeholder="e.g. Premier League, Italy, Bundesliga" [(ngModel)]="leagueFilter" />
+    <input type="text" placeholder="e.g. Premier League, Italy, Champions" [(ngModel)]="leagueFilter" />
   </label>
   <label class="check">
     <input type="checkbox" [(ngModel)]="onlyNotStarted" /> Not started only
@@ -45,16 +45,17 @@
 
 @if (fixtures().length && !rows().length && !scanning()) {
   <p class="hint">{{ fixtures().length }} matches on {{ date() }} – {{ scope().length }} in scope.
-    Scanning many matches makes 2 requests per team, so filtering by league makes it faster.</p>
+    Covers the competitions in football-data.org's free plan.</p>
 }
 
 @if (rows().length) {
   <section class="summary">
     <div class="big">{{ qualifying().length }}</div>
     <div>
-      matches qualify out of {{ done() }} scanned
-      @if (scanning()) { <span>({{ done() }} / {{ rows().length }})</span> }
-      <div class="progress"><div [style.width.%]="(done() / rows().length) * 100"></div></div>
+      matches qualify out of {{ scanned() }} scanned
+      @if (scanning()) { <span class="muted">(competition {{ done() }} / {{ total() }})</span> }
+      @if (waitMsg()) { <span class="muted"> · {{ waitMsg() }}</span> }
+      <div class="progress"><div [style.width.%]="total() ? (done() / total()) * 100 : 0"></div></div>
     </div>
     <label class="check"><input type="checkbox" [(ngModel)]="showAll" /> Show all scanned</label>
   </section>

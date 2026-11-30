@@ -3,45 +3,48 @@
 Finds today's football matches where teams had **both teams scoring in the 1st half** in at
 least N (default 3) of their **last 5 finished matches**.
 
-Data comes from SofaScore's public JSON endpoints (the same data its website loads):
-- `/api/v1/sport/football/scheduled-events/{date}` – the day's fixtures
-- `/api/v1/team/{id}/events/last/0` – a team's recent matches, including the half-time score (`period1`)
+Live: https://zhelezarski.github.io/data-analyze/
 
-## Run
+## Data
 
-Requires Node 18+.
+[football-data.org](https://www.football-data.org) v4 API (free plan), through a small proxy that
+keeps the API key out of the browser:
 
-```bash
-npm install
-npm start          # opens http://localhost:4200
-```
+- `/v4/matches?dateFrom=&dateTo=`: the day's fixtures
+- `/v4/competitions/{id}/matches?status=FINISHED`: every finished match of a competition this
+  season, including the half-time score. One request covers every team in that competition.
 
-`npm start` matters: the browser can't call SofaScore directly (CORS), so the Angular dev
-server proxies `/sofa/*` to `api.sofascore.com` (see `proxy.conf.json`).
+The free plan covers about 12 competitions (Premier League, Championship, La Liga, Serie A,
+Bundesliga, Ligue 1, Eredivisie, Primeira Liga, Brasileirão, Champions League, plus the
+World Cup and Euros when they're on). "Last 5" is counted across the competitions loaded in
+the scan, so a team's domestic cup games aren't included.
+
+The free plan allows 10 requests/minute. If a scan hits that, the app waits and carries on
+by itself.
 
 ## Use
 
 1. Pick the date (defaults to today) and click **Load matches**.
-2. Optionally narrow by league/country (e.g. `Premier League`, `Italy`) – a full day can be
-   1,000+ matches and every team needs its own request.
+2. Optionally narrow by league/country.
 3. Choose the threshold (default **3 / 5**) and whether it must hold for **both teams**,
    **either team**, only home or only away.
 4. Click **Scan**. The big number is how many matches qualify. Click a row to see each
    team's last 5 half-time scores (green = both scored in the 1st half).
 
-Changing threshold/mode after a scan updates the results instantly – no re-scan needed.
+Changing threshold/mode after a scan updates the results instantly, with no re-scan needed.
 
-## Notes
+## Run locally
 
-- "Last 5" means the last 5 finished matches *before* the fixture's kick-off, all competitions,
-  skipping any match with no half-time data.
-- SofaScore's endpoints are unofficial and may rate-limit (403). If that happens, wait a bit or
-  lower `concurrency` in `app.component.ts`.
+```bash
+npm install
+npm start          # http://localhost:4200
+```
+
+Local runs use the same hosted proxy.
 
 ## Deployment
 
 - **App:** GitHub Pages, built and deployed by `.github/workflows/deploy.yml` on every push to `main`.
-  Live at https://zhelezarski.github.io/data-analyze/
 - **Proxy:** Supabase Edge Function `sofa-proxy` (source in `supabase/functions/sofa-proxy/`).
-  It only forwards the two read-only SofaScore endpoints above. On localhost the app uses the
-  `ng serve` proxy instead.
+  It only forwards the two read-only endpoints above and caches responses for a few minutes.
+  The API key is stored as the function secret `FOOTBALL_DATA_KEY`.

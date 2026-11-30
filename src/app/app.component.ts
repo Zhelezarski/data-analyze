@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Fixture, SofascoreService, TeamForm } from './sofascore.service';
+import { Fixture, FootballDataService, TeamForm } from './football-data.service';
 
 type Mode = 'both' | 'either' | 'home' | 'away';
 
@@ -24,7 +24,7 @@ function todayLocal(): string {
   styleUrl: './app.component.css',
 })
 export class AppComponent {
-  private api = inject(SofascoreService);
+  private api = inject(FootballDataService);
 
   // settings
   date = signal(todayLocal());
@@ -32,7 +32,6 @@ export class AppComponent {
   mode = signal<Mode>('both');
   leagueFilter = signal('');
   onlyNotStarted = signal(true);
-  concurrency = 6;
 
   // state
   fixtures = signal<Fixture[]>([]);
@@ -40,6 +39,8 @@ export class AppComponent {
   loading = signal(false);
   scanning = signal(false);
   done = signal(0);
+  total = signal(0);
+  waitMsg = signal('');
   error = signal('');
   expanded = signal<number | null>(null);
   showAll = signal(false);
@@ -55,6 +56,7 @@ export class AppComponent {
     );
   });
 
+  scanned = computed(() => this.rows().filter((r) => r.home && r.away).length);
   qualifying = computed(() => this.rows().filter((r) => this.qualifies(r)));
   visibleRows = computed(() => (this.showAll() ? this.rows() : this.qualifying()));
 
@@ -75,7 +77,6 @@ export class AppComponent {
     this.loading.set(true);
     this.error.set('');
     this.rows.set([]);
-    this.done.set(0);
     try {
       this.fixtures.set(await this.api.fixturesForDate(this.date()));
     } catch (e: any) {
@@ -93,29 +94,34 @@ export class AppComponent {
 
     this.stopRequested = false;
     this.scanning.set(true);
-    this.done.set(0);
+    this.error.set('');
     this.rows.set(list.map((fixture) => ({ fixture })));
 
-    let next = 0;
-    const worker = async () => {
-      while (!this.stopRequested && next < list.length) {
-        const idx = next++;
-        const f = list[idx];
-        let patch: Partial<Row>;
-        try {
-          const [home, away] = await Promise.all([
-            this.api.teamForm(f.homeId, f.start),
-            this.api.teamForm(f.awayId, f.start),
-          ]);
-          patch = { home, away };
-        } catch (e: any) {
-          patch = { error: this.describe(e) };
-        }
-        this.rows.update((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
-        this.done.update((n) => n + 1);
+    // One request per competition gives the form of every team in it.
+    const comps = [...new Set(list.map((f) => f.competitionId))];
+    this.total.set(comps.length);
+    this.done.set(0);
+    const failed = new Map<number, string>();
+
+    for (const c of comps) {
+      if (this.stopRequested) break;
+      try {
+        await this.api.loadCompetition(c, (m) => this.waitMsg.set(m));
+      } catch (e: any) {
+        failed.set(c, this.describe(e));
       }
-    };
-    await Promise.all(Array.from({ length: this.concurrency }, worker));
+      this.done.update((n) => n + 1);
+      // Recompute every row: a team's form can span several loaded competitions.
+      this.rows.update((rs) =>
+        rs.map((r) => {
+          const f = r.fixture;
+          if (failed.has(f.competitionId)) return { fixture: f, error: failed.get(f.competitionId) };
+          if (comps.indexOf(f.competitionId) > comps.indexOf(c)) return r; // not loaded yet
+          return { fixture: f, home: this.api.teamForm(f.homeId, f.start), away: this.api.teamForm(f.awayId, f.start) };
+        }),
+      );
+    }
+    this.waitMsg.set('');
     this.scanning.set(false);
   }
 
@@ -134,9 +140,10 @@ export class AppComponent {
   }
 
   private describe(e: any): string {
-    if (e?.status === 403) return 'SofaScore refused the request (403). Wait a bit and try again, or lower the concurrency.';
-    if (e?.status === 404) return 'No data found (404).';
-    if (e?.status === 0) return 'Network error – is the app running with "npm start" (the proxy is needed)?';
-    return e?.message ?? 'Unknown error';
+    const msg = e?.error?.message;
+    if (e?.status === 403) return msg ? `Access refused: ${msg}` : 'Access refused (403).';
+    if (e?.status === 429) return 'Rate limit hit – wait a minute and try again.';
+    if (e?.status === 0) return 'Network error – check your connection.';
+    return msg ?? e?.message ?? 'Unknown error';
   }
 }
