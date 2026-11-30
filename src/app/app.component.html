@@ -1,10 +1,16 @@
 <header>
-  <h1>First-half BTTS scanner</h1>
-  <p>Today's matches where teams had both teams scoring in the <b>1st half</b> in at least
+  <h1>{{ markets[market()].label }} scanner</h1>
+  <p>Matches where teams had <b>{{ markets[market()].rule }}</b> in at least
     <b>{{ threshold() }}</b> of their last 5 finished matches. Data: football-data.org.</p>
 </header>
 
 <section class="controls">
+  <label>Market
+    <select [(ngModel)]="market">
+      <option value="htBtts">1st-half BTTS</option>
+      <option value="eachHalf">Goal in each half</option>
+    </select>
+  </label>
   <label>Date
     <input type="date" [(ngModel)]="date" (ngModelChange)="fixtures.set([]); rows.set([])" />
   </label>
@@ -62,7 +68,7 @@
 
   <table>
     <thead>
-      <tr><th>Time</th><th>League</th><th>Match</th><th>Home HT-BTTS</th><th>Away HT-BTTS</th><th></th></tr>
+      <tr><th>Time</th><th>League</th><th>Match</th><th>Home {{ markets[market()].short }}</th><th>Away {{ markets[market()].short }}</th><th></th></tr>
     </thead>
     <tbody>
       @for (r of visibleRows(); track r.fixture.id) {
@@ -71,11 +77,11 @@
           <td class="muted">{{ r.fixture.country }} · {{ r.fixture.league }}</td>
           <td><b>{{ r.fixture.homeName }}</b> vs <b>{{ r.fixture.awayName }}</b></td>
           <td>
-            @if (r.home) { <span class="pill" [class.hit]="r.home.bttsCount >= threshold()">{{ r.home.bttsCount }}/{{ r.home.matches.length }}</span> }
+            @if (r.home) { <span class="pill" [class.hit]="count(r.home) >= threshold()">{{ count(r.home) }}/{{ r.home.matches.length }}</span> }
             @else if (!r.error) { <span class="muted">…</span> }
           </td>
           <td>
-            @if (r.away) { <span class="pill" [class.hit]="r.away.bttsCount >= threshold()">{{ r.away.bttsCount }}/{{ r.away.matches.length }}</span> }
+            @if (r.away) { <span class="pill" [class.hit]="count(r.away) >= threshold()">{{ count(r.away) }}/{{ r.away.matches.length }}</span> }
             @else if (!r.error) { <span class="muted">…</span> }
           </td>
           <td class="muted">{{ r.error ? '⚠' : expanded() === r.fixture.id ? '▲' : '▼' }}</td>
@@ -87,12 +93,12 @@
               <div class="forms">
                 @for (side of [{ name: r.fixture.homeName, form: r.home }, { name: r.fixture.awayName, form: r.away }]; track side.name) {
                   <div>
-                    <h4>{{ side.name }} – last 5 (half-time score)</h4>
+                    <h4>{{ side.name }} – last 5 <span class="muted">(full time, half time in brackets)</span></h4>
                     @for (m of side.form?.matches ?? []; track m.start) {
-                      <div class="past" [class.hit]="m.btts">
+                      <div class="past" [class.hit]="hit(m)">
                         <span class="muted">{{ m.start * 1000 | date: 'dd.MM.yy' }}</span>
-                        <span>{{ m.home }} <b>{{ m.htHome }}–{{ m.htAway }}</b> {{ m.away }}</span>
-                        <span>{{ m.btts ? '✔' : '' }}</span>
+                        <span>{{ m.home }} <b>{{ m.ftHome }}–{{ m.ftAway }}</b> <span class="muted">({{ m.htHome }}–{{ m.htAway }})</span> {{ m.away }}</span>
+                        <span>{{ hit(m) ? '✔' : '' }}</span>
                       </div>
                     }
                   </div>

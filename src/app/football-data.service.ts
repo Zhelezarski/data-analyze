@@ -21,12 +21,14 @@ export interface PastMatch {
   away: string;
   htHome: number;
   htAway: number;
-  btts: boolean;
+  ftHome: number; // after 90 minutes (extra time excluded)
+  ftAway: number;
+  htBtts: boolean; // both teams scored in the 1st half
+  eachHalf: boolean; // at least one goal in each half
 }
 
 export interface TeamForm {
   matches: PastMatch[]; // newest first, max 5
-  bttsCount: number;
 }
 
 const PROXY = 'https://ndbekxmysqgmqrrllbfm.supabase.co/functions/v1/sofa-proxy';
@@ -83,14 +85,20 @@ export class FootballDataService {
     for (const e of res?.matches ?? []) {
       const h = e.score?.halfTime?.home;
       const a = e.score?.halfTime?.away;
+      // Use the 90-minute score when a match went to extra time.
+      const ft = e.score?.regularTime ?? e.score?.fullTime;
       if (typeof h !== 'number' || typeof a !== 'number') continue;
+      if (typeof ft?.home !== 'number' || typeof ft?.away !== 'number') continue;
       const pm: PastMatch = {
         start: Date.parse(e.utcDate) / 1000,
         home: e.homeTeam?.shortName || e.homeTeam?.name || '',
         away: e.awayTeam?.shortName || e.awayTeam?.name || '',
         htHome: h,
         htAway: a,
-        btts: h > 0 && a > 0,
+        ftHome: ft.home,
+        ftAway: ft.away,
+        htBtts: h > 0 && a > 0,
+        eachHalf: h + a > 0 && ft.home + ft.away > h + a,
       };
       for (const t of [e.homeTeam?.id, e.awayTeam?.id]) {
         if (!t) continue;
@@ -108,7 +116,7 @@ export class FootballDataService {
       .filter((m) => m.start < beforeTs)
       .sort((x, y) => y.start - x.start)
       .slice(0, 5);
-    return { matches, bttsCount: matches.filter((m) => m.btts).length };
+    return { matches };
   }
 
   clearCache() {

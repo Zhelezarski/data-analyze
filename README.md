@@ -1,7 +1,11 @@
-# First-half BTTS scanner (Angular)
+# Half-goals scanner (Angular)
 
-Finds today's football matches where teams had **both teams scoring in the 1st half** in at
-least N (default 3) of their **last 5 finished matches**.
+Finds today's football matches where teams met a condition in at least N (default 3) of their
+**last 5 finished matches**. Two markets, switchable without re-scanning:
+
+- **1st-half BTTS:** both teams scored in the first half.
+- **Goal in each half:** at least one goal (either team) in the first half and at least one in
+  the second half. Uses the 90-minute score, so extra-time goals don't count.
 
 Live: https://zhelezarski.github.io/data-analyze/
 
@@ -29,7 +33,7 @@ by itself.
 3. Choose the threshold (default **3 / 5**) and whether it must hold for **both teams**,
    **either team**, only home or only away.
 4. Click **Scan**. The big number is how many matches qualify. Click a row to see each
-   team's last 5 half-time scores (green = both scored in the 1st half).
+   team's last 5 scores (green = counts for the selected market).
 
 Changing threshold/mode after a scan updates the results instantly, with no re-scan needed.
 

@@ -1,9 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Fixture, FootballDataService, TeamForm } from './football-data.service';
+import { Fixture, FootballDataService, PastMatch, TeamForm } from './football-data.service';
 
 type Mode = 'both' | 'either' | 'home' | 'away';
+export type Market = 'htBtts' | 'eachHalf';
+
+export const MARKETS: Record<Market, { label: string; short: string; rule: string }> = {
+  htBtts: { label: '1st-half BTTS', short: 'HT-BTTS', rule: 'both teams scored in the 1st half' },
+  eachHalf: { label: 'Goal in each half', short: 'Each half', rule: 'at least one goal was scored in each half' },
+};
 
 interface Row {
   fixture: Fixture;
@@ -26,7 +32,10 @@ function todayLocal(): string {
 export class AppComponent {
   private api = inject(FootballDataService);
 
+  readonly markets = MARKETS;
+
   // settings
+  market = signal<Market>('htBtts');
   date = signal(todayLocal());
   threshold = signal(3);
   mode = signal<Mode>('both');
@@ -60,11 +69,21 @@ export class AppComponent {
   qualifying = computed(() => this.rows().filter((r) => this.qualifies(r)));
   visibleRows = computed(() => (this.showAll() ? this.rows() : this.qualifying()));
 
+  /** Whether a past match counts for the selected market. */
+  hit(m: PastMatch): boolean {
+    return m[this.market()];
+  }
+
+  /** How many of a team's last 5 count for the selected market. */
+  count(form: TeamForm): number {
+    return form.matches.filter((m) => this.hit(m)).length;
+  }
+
   qualifies(r: Row): boolean {
     if (!r.home || !r.away) return false;
     const t = this.threshold();
-    const h = r.home.bttsCount >= t;
-    const a = r.away.bttsCount >= t;
+    const h = this.count(r.home) >= t;
+    const a = this.count(r.away) >= t;
     switch (this.mode()) {
       case 'both': return h && a;
       case 'either': return h || a;
