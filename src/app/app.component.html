@@ -1,0 +1,108 @@
+<header>
+  <h1>First-half BTTS scanner</h1>
+  <p>Today's matches where teams had both teams scoring in the <b>1st half</b> in at least
+    <b>{{ threshold() }}</b> of their last 5 finished matches.</p>
+</header>
+
+<section class="controls">
+  <label>Date
+    <input type="date" [(ngModel)]="date" (ngModelChange)="fixtures.set([]); rows.set([])" />
+  </label>
+  <label>At least
+    <select [(ngModel)]="threshold">
+      @for (n of [1, 2, 3, 4, 5]; track n) { <option [ngValue]="n">{{ n }} / 5</option> }
+    </select>
+  </label>
+  <label>Applies to
+    <select [(ngModel)]="mode">
+      <option value="both">Both teams</option>
+      <option value="either">Either team</option>
+      <option value="home">Home team</option>
+      <option value="away">Away team</option>
+    </select>
+  </label>
+  <label class="grow">League / country filter
+    <input type="text" placeholder="e.g. Premier League, Italy, Bundesliga" [(ngModel)]="leagueFilter" />
+  </label>
+  <label class="check">
+    <input type="checkbox" [(ngModel)]="onlyNotStarted" /> Not started only
+  </label>
+
+  <div class="buttons">
+    @if (!fixtures().length) {
+      <button (click)="loadFixtures()" [disabled]="loading()">{{ loading() ? 'Loading…' : 'Load matches' }}</button>
+    }
+    @if (scanning()) {
+      <button class="stop" (click)="stop()">Stop</button>
+    } @else {
+      <button class="primary" (click)="scan()" [disabled]="loading()">Scan {{ fixtures().length ? scope().length + ' matches' : '' }}</button>
+      @if (rows().length) { <button (click)="refresh()">Refresh</button> }
+    }
+  </div>
+</section>
+
+@if (error()) { <div class="error">{{ error() }}</div> }
+
+@if (fixtures().length && !rows().length && !scanning()) {
+  <p class="hint">{{ fixtures().length }} matches on {{ date() }} – {{ scope().length }} in scope.
+    Scanning many matches makes 2 requests per team, so filtering by league makes it faster.</p>
+}
+
+@if (rows().length) {
+  <section class="summary">
+    <div class="big">{{ qualifying().length }}</div>
+    <div>
+      matches qualify out of {{ done() }} scanned
+      @if (scanning()) { <span>({{ done() }} / {{ rows().length }})</span> }
+      <div class="progress"><div [style.width.%]="(done() / rows().length) * 100"></div></div>
+    </div>
+    <label class="check"><input type="checkbox" [(ngModel)]="showAll" /> Show all scanned</label>
+  </section>
+
+  <table>
+    <thead>
+      <tr><th>Time</th><th>League</th><th>Match</th><th>Home HT-BTTS</th><th>Away HT-BTTS</th><th></th></tr>
+    </thead>
+    <tbody>
+      @for (r of visibleRows(); track r.fixture.id) {
+        <tr [class.ok]="qualifies(r)" (click)="toggle(r.fixture.id)">
+          <td>{{ r.fixture.start * 1000 | date: 'HH:mm' }}</td>
+          <td class="muted">{{ r.fixture.country }} · {{ r.fixture.league }}</td>
+          <td><b>{{ r.fixture.homeName }}</b> vs <b>{{ r.fixture.awayName }}</b></td>
+          <td>
+            @if (r.home) { <span class="pill" [class.hit]="r.home.bttsCount >= threshold()">{{ r.home.bttsCount }}/{{ r.home.matches.length }}</span> }
+            @else if (!r.error) { <span class="muted">…</span> }
+          </td>
+          <td>
+            @if (r.away) { <span class="pill" [class.hit]="r.away.bttsCount >= threshold()">{{ r.away.bttsCount }}/{{ r.away.matches.length }}</span> }
+            @else if (!r.error) { <span class="muted">…</span> }
+          </td>
+          <td class="muted">{{ r.error ? '⚠' : expanded() === r.fixture.id ? '▲' : '▼' }}</td>
+        </tr>
+        @if (expanded() === r.fixture.id) {
+          <tr class="details">
+            <td colspan="6">
+              @if (r.error) { <div class="error">{{ r.error }}</div> }
+              <div class="forms">
+                @for (side of [{ name: r.fixture.homeName, form: r.home }, { name: r.fixture.awayName, form: r.away }]; track side.name) {
+                  <div>
+                    <h4>{{ side.name }} – last 5 (half-time score)</h4>
+                    @for (m of side.form?.matches ?? []; track m.start) {
+                      <div class="past" [class.hit]="m.btts">
+                        <span class="muted">{{ m.start * 1000 | date: 'dd.MM.yy' }}</span>
+                        <span>{{ m.home }} <b>{{ m.htHome }}–{{ m.htAway }}</b> {{ m.away }}</span>
+                        <span>{{ m.btts ? '✔' : '' }}</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+      } @empty {
+        <tr><td colspan="6" class="muted center">{{ scanning() ? 'Scanning…' : 'No matches meet the criteria.' }}</td></tr>
+      }
+    </tbody>
+  </table>
+}
