@@ -1,115 +1,226 @@
-<header>
-  <h1>{{ markets[market()].label }} scanner</h1>
-  <p>Matches where teams had <b>{{ markets[market()].rule }}</b> in at least
-    <b>{{ threshold() }}</b> of their last 5 finished matches. Data: football-data.org.</p>
+<header class="masthead">
+  <div class="wrap masthead-inner">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="2.5" />
+        <line x1="16" y1="2" x2="16" y2="30" stroke="currentColor" stroke-width="2.5" />
+        <circle cx="16" cy="16" r="5" fill="none" stroke="currentColor" stroke-width="2.5" />
+      </svg>
+      <h1>Half-goals</h1>
+    </div>
+
+    <nav class="daynav" aria-label="Match day">
+      <button class="nav-arrow" type="button" (click)="shiftDay(-1)" aria-label="Previous day">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg>
+      </button>
+      <button class="day" type="button" (click)="openPicker(picker)" [attr.aria-label]="'Pick a date, currently ' + fullDate()">
+        <span class="day-label">{{ dayLabel() }}</span>
+        <span class="day-full">{{ fullDate() }}</span>
+      </button>
+      <input #picker class="picker" type="date" tabindex="-1" aria-hidden="true"
+             [value]="date()" (change)="setDate(picker.value)" />
+      <button class="nav-arrow" type="button" (click)="shiftDay(1)" aria-label="Next day">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" /></svg>
+      </button>
+      @if (!isToday()) {
+        <button class="back-today" type="button" (click)="goToday()">Back to today</button>
+      }
+    </nav>
+  </div>
 </header>
 
-<section class="controls">
-  <label>Market
-    <select [(ngModel)]="market">
-      <option value="htBtts">1st-half BTTS</option>
-      <option value="eachHalf">Goal in each half</option>
-    </select>
-  </label>
-  <label>Date
-    <input type="date" [(ngModel)]="date" (ngModelChange)="fixtures.set([]); rows.set([])" />
-  </label>
-  <label>At least
-    <select [(ngModel)]="threshold">
-      @for (n of [1, 2, 3, 4, 5]; track n) { <option [ngValue]="n">{{ n }} / 5</option> }
-    </select>
-  </label>
-  <label>Applies to
-    <select [(ngModel)]="mode">
-      <option value="both">Both teams</option>
-      <option value="either">Either team</option>
-      <option value="home">Home team</option>
-      <option value="away">Away team</option>
-    </select>
-  </label>
-  <label class="grow">League / country filter
-    <input type="text" placeholder="e.g. Premier League, Italy, Champions" [(ngModel)]="leagueFilter" />
-  </label>
-  <label class="check">
-    <input type="checkbox" [(ngModel)]="onlyNotStarted" /> Not started only
-  </label>
-
-  <div class="buttons">
-    @if (!fixtures().length) {
-      <button (click)="loadFixtures()" [disabled]="loading()">{{ loading() ? 'Loading…' : 'Load matches' }}</button>
+<main class="wrap">
+  <!-- Market -->
+  <section class="markets" role="radiogroup" aria-label="Market">
+    @for (k of marketKeys; track k) {
+      <button type="button" role="radio" class="market" [class.on]="market() === k"
+              [attr.aria-checked]="market() === k" (click)="market.set(k)">
+        <span class="tile tile-lg" aria-hidden="true">
+          <i class="half hit"></i><i class="half" [class.hit]="k === 'eachHalf'" [class.off]="k === 'htBtts'"></i>
+        </span>
+        <span class="market-text">
+          <span class="market-name">{{ markets[k].label }}</span>
+          <span class="market-rule">{{ markets[k].rule }}</span>
+        </span>
+      </button>
     }
-    @if (scanning()) {
-      <button class="stop" (click)="stop()">Stop</button>
-    } @else {
-      <button class="primary" (click)="scan()" [disabled]="loading()">Scan {{ fixtures().length ? scope().length + ' matches' : '' }}</button>
-      @if (rows().length) { <button (click)="refresh()">Refresh</button> }
-    }
-  </div>
-</section>
-
-@if (error()) { <div class="error">{{ error() }}</div> }
-
-@if (fixtures().length && !rows().length && !scanning()) {
-  <p class="hint">{{ fixtures().length }} matches on {{ date() }} – {{ scope().length }} in scope.
-    Covers the competitions in football-data.org's free plan.</p>
-}
-
-@if (rows().length) {
-  <section class="summary">
-    <div class="big">{{ qualifying().length }}</div>
-    <div>
-      matches qualify out of {{ scanned() }} scanned
-      @if (scanning()) { <span class="muted">(competition {{ done() }} / {{ total() }})</span> }
-      @if (waitMsg()) { <span class="muted"> · {{ waitMsg() }}</span> }
-      <div class="progress"><div [style.width.%]="total() ? (done() / total()) * 100 : 0"></div></div>
-    </div>
-    <label class="check"><input type="checkbox" [(ngModel)]="showAll" /> Show all scanned</label>
   </section>
 
-  <table>
-    <thead>
-      <tr><th>Time</th><th>League</th><th>Match</th><th>Home {{ markets[market()].short }}</th><th>Away {{ markets[market()].short }}</th><th></th></tr>
-    </thead>
-    <tbody>
-      @for (r of visibleRows(); track r.fixture.id) {
-        <tr [class.ok]="qualifies(r)" (click)="toggle(r.fixture.id)">
-          <td>{{ r.fixture.start * 1000 | date: 'HH:mm' }}</td>
-          <td class="muted">{{ r.fixture.country }} · {{ r.fixture.league }}</td>
-          <td><b>{{ r.fixture.homeName }}</b> vs <b>{{ r.fixture.awayName }}</b></td>
-          <td>
-            @if (r.home) { <span class="pill" [class.hit]="count(r.home) >= threshold()">{{ count(r.home) }}/{{ r.home.matches.length }}</span> }
-            @else if (!r.error) { <span class="muted">…</span> }
-          </td>
-          <td>
-            @if (r.away) { <span class="pill" [class.hit]="count(r.away) >= threshold()">{{ count(r.away) }}/{{ r.away.matches.length }}</span> }
-            @else if (!r.error) { <span class="muted">…</span> }
-          </td>
-          <td class="muted">{{ r.error ? '⚠' : expanded() === r.fixture.id ? '▲' : '▼' }}</td>
-        </tr>
-        @if (expanded() === r.fixture.id) {
-          <tr class="details">
-            <td colspan="6">
-              @if (r.error) { <div class="error">{{ r.error }}</div> }
-              <div class="forms">
-                @for (side of [{ name: r.fixture.homeName, form: r.home }, { name: r.fixture.awayName, form: r.away }]; track side.name) {
-                  <div>
-                    <h4>{{ side.name }} – last 5 <span class="muted">(full time, half time in brackets)</span></h4>
-                    @for (m of side.form?.matches ?? []; track m.start) {
-                      <div class="past" [class.hit]="hit(m)">
-                        <span class="muted">{{ m.start * 1000 | date: 'dd.MM.yy' }}</span>
-                        <span>{{ m.home }} <b>{{ m.ftHome }}–{{ m.ftAway }}</b> <span class="muted">({{ m.htHome }}–{{ m.htAway }})</span> {{ m.away }}</span>
-                        <span>{{ hit(m) ? '✔' : '' }}</span>
-                      </div>
+  <!-- Rule, written as a sentence -->
+  <section class="rule" aria-label="Rule">
+    <span class="rule-word" id="lbl-th">At least</span>
+    <div class="seg seg-num" role="radiogroup" aria-labelledby="lbl-th">
+      @for (n of thresholds; track n) {
+        <button type="button" role="radio" [class.on]="threshold() === n" [attr.aria-checked]="threshold() === n"
+                (click)="threshold.set(n)">{{ n }}</button>
+      }
+    </div>
+    <span class="rule-word" id="lbl-mode">of their last 5, for</span>
+    <div class="seg" role="radiogroup" aria-labelledby="lbl-mode">
+      @for (m of modes; track m.key) {
+        <button type="button" role="radio" [class.on]="mode() === m.key" [attr.aria-checked]="mode() === m.key"
+                (click)="mode.set(m.key)">{{ m.label }}</button>
+      }
+    </div>
+  </section>
+
+  <!-- Competitions -->
+  @if (competitions().length > 1) {
+    <section class="comps" aria-label="Competitions">
+      <button type="button" class="chip" [class.on]="!selectedComps().size" [attr.aria-pressed]="!selectedComps().size"
+              (click)="clearComps()">All competitions</button>
+      @for (c of competitions(); track c.id) {
+        <button type="button" class="chip" [class.on]="selectedComps().has(c.id)" [attr.aria-pressed]="selectedComps().has(c.id)"
+                (click)="toggleComp(c.id)">{{ c.name }}<span class="chip-n">{{ c.count }}</span></button>
+      }
+    </section>
+  }
+
+  <!-- Answer -->
+  <section class="answer" aria-live="polite">
+    @switch (phase()) {
+      @case ('loading') {
+        <p class="answer-line"><span class="answer-num pending">–</span><span>Loading fixtures…</span></p>
+      }
+      @case ('error') {
+        <div class="problem">
+          <p>{{ error() }}</p>
+          <button type="button" class="btn" (click)="retry()">Try again</button>
+        </div>
+      }
+      @default {
+        @if (!rows().length) {
+          <p class="answer-line"><span class="answer-num">0</span><span>No fixtures on {{ fullDate() }} in the covered competitions.</span></p>
+        } @else {
+          <p class="answer-line">
+            <span class="answer-num">{{ qualifying().length }}</span>
+            <span>of {{ viewRows().length }} {{ viewRows().length === 1 ? 'match fits' : 'matches fit' }}</span>
+          </p>
+        }
+      }
+    }
+
+    @if (phase() === 'scanning') {
+      <div class="progress" role="progressbar" [attr.aria-valuenow]="done()" aria-valuemin="0" [attr.aria-valuemax]="total()">
+        <div class="progress-bar" [style.width.%]="total() ? (done() / total()) * 100 : 0"></div>
+      </div>
+      <p class="progress-note">
+        Checking recent results: competition {{ done() < total() ? done() + 1 : total() }} of {{ total() }}
+        @if (waitMsg()) { <span>({{ waitMsg() }})</span> }
+      </p>
+    }
+
+    @if (rows().length) {
+      <div class="toggles">
+        <label class="switch"><input type="checkbox" [checked]="upcomingOnly()" (change)="upcomingOnly.set(!upcomingOnly())" /><span class="track"></span>Not started yet</label>
+        <label class="switch"><input type="checkbox" [checked]="showAll()" (change)="showAll.set(!showAll())" /><span class="track"></span>Show every match</label>
+      </div>
+    }
+  </section>
+
+  <!-- Key -->
+  @if (rows().length) {
+    <p class="key">
+      <span class="tile" aria-hidden="true"><i class="half hit"></i><i class="half" [class.hit]="market() === 'eachHalf'" [class.off]="market() === 'htBtts'"></i></span>
+      <span>Each square is one past game, oldest to newest. Left side is the 1st half, right side the 2nd.
+      Dark green means the game counted; light green means there were goals, but not enough.</span>
+    </p>
+  }
+
+  <!-- Fixtures -->
+  @for (g of groups(); track g.key) {
+    <section class="group">
+      <h2 class="group-head">{{ g.league }}<span class="group-country">{{ g.country }}</span></h2>
+      <ul class="fixtures">
+        @for (vm of g.rows; track vm.row.fixture.id) {
+          @let f = vm.row.fixture;
+          @let open = expanded() === f.id;
+          <li class="fx" [class.fits]="vm.fits" [class.open]="open">
+            <button type="button" class="fx-main" (click)="toggle(f.id)" [attr.aria-expanded]="open">
+              <span class="ko">
+                @switch (f.status) {
+                  @case ('inprogress') { <span class="live">Live</span> }
+                  @case ('finished') { <span class="ft">FT</span> }
+                  @default { <span>{{ f.start * 1000 | date: 'HH:mm' }}</span> }
+                }
+              </span>
+              <span class="sides">
+                @for (s of vm.sides; track s.key) {
+                  <span class="side">
+                    <span class="team">{{ s.name }}</span>
+                    <span class="form">
+                      @if (s.form) {
+                        @for (t of s.tiles; track t.key) {
+                          <span class="tile" [class.empty]="t.empty" [title]="t.title">
+                            <i class="half" [class]="t.left"></i><i class="half" [class]="t.right"></i>
+                          </span>
+                        }
+                      } @else if (vm.row.error) {
+                        <span class="form-note">No data</span>
+                      } @else {
+                        @for (i of thresholds; track i) { <span class="tile skeleton"></span> }
+                      }
+                    </span>
+                    <span class="tally" [class.ok]="s.ok">
+                      @if (s.form) { {{ s.count }}<span class="tally-of">/{{ s.form.matches.length }}</span> }
+                    </span>
+                  </span>
+                }
+              </span>
+              <svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5 10 12.5 15 7.5" /></svg>
+            </button>
+
+            @if (open) {
+              <div class="fx-detail">
+                @if (vm.row.error) { <p class="problem-inline">{{ vm.row.error }}</p> }
+                @for (s of vm.sides; track s.key) {
+                  <div class="history">
+                    <h3>{{ s.name }}</h3>
+                    @if (s.form && s.form.matches.length) {
+                      <ol>
+                        @for (m of s.form.matches; track m.start) {
+                          <li [class.counted]="isHit(m)">
+                            <span class="h-date">{{ m.start * 1000 | date: 'd MMM' }}</span>
+                            <span class="h-match">
+                              <span [class.me]="m.home === s.name">{{ m.home }}</span>
+                              <b class="h-score">{{ m.ftHome }}–{{ m.ftAway }}</b>
+                              <span [class.me]="m.away === s.name">{{ m.away }}</span>
+                            </span>
+                            <span class="h-ht">HT {{ m.htHome }}–{{ m.htAway }}</span>
+                            <span class="h-mark" [attr.aria-label]="isHit(m) ? 'Counted' : 'Did not count'">{{ isHit(m) ? '✓' : '' }}</span>
+                          </li>
+                        }
+                      </ol>
+                    } @else {
+                      <p class="form-note">No recent games in the covered competitions.</p>
                     }
                   </div>
                 }
               </div>
-            </td>
-          </tr>
+            }
+          </li>
         }
-      } @empty {
-        <tr><td colspan="6" class="muted center">{{ scanning() ? 'Scanning…' : 'No matches meet the criteria.' }}</td></tr>
+      </ul>
+    </section>
+  }
+
+  <!-- Nothing fits -->
+  @if (phase() === 'done' && rows().length && !groups().length) {
+    <div class="empty">
+      <p>Nothing fits this rule{{ viewRows().length < rows().length ? ' with the current filters' : '' }}.</p>
+      @if (suggestions().length) {
+        <div class="empty-actions">
+          <span>Try</span>
+          @for (s of suggestions(); track s.label) {
+            <button type="button" class="btn" (click)="s.apply()">{{ s.label }}</button>
+          }
+        </div>
       }
-    </tbody>
-  </table>
-}
+    </div>
+  }
+
+  <footer class="foot">
+    Results from football-data.org’s free plan, which covers about a dozen top competitions.
+    “Last 5” counts only games in those competitions.
+  </footer>
+</main>

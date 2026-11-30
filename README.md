@@ -1,4 +1,4 @@
-# Half-goals scanner (Angular)
+# Half-goals (Angular)
 
 Finds today's football matches where teams met a condition in at least N (default 3) of their
 **last 5 finished matches**. Two markets, switchable without re-scanning:
@@ -28,14 +28,15 @@ by itself.
 
 ## Use
 
-1. Pick the date (defaults to today) and click **Load matches**.
-2. Optionally narrow by league/country.
-3. Choose the threshold (default **3 / 5**) and whether it must hold for **both teams**,
-   **either team**, only home or only away.
-4. Click **Scan**. The big number is how many matches qualify. Click a row to see each
-   team's last 5 scores (green = counts for the selected market).
+The page loads today's fixtures and scans them straight away.
 
-Changing threshold/mode after a scan updates the results instantly, with no re-scan needed.
+- Pick the market at the top, then set the rule: "At least [3] of their last 5, for [both teams]".
+- Use the arrows or tap the date to change day. Tap competitions to filter.
+- Each team gets five split squares, one per past game (oldest to newest). The left side is
+  the 1st half, the right side the 2nd. Dark green means the game counted for the market.
+- Tap a match to see the scores behind the squares.
+
+Changing the market or rule updates instantly, and your settings are remembered.
 
 ## Run locally
 
