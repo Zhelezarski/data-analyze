@@ -1,0 +1,19 @@
+name: Temporary build for render check
+on:
+  push:
+    branches: [tmp-render-check]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npx ng build --configuration production --base-href /
+      - run: |
+          git config user.name ci && git config user.email ci@example.com
+          git add -f dist/data-analyze/browser
+          git commit -m "build output" && git push
