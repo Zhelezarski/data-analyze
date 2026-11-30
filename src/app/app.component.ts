@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Fixture, FootballDataService, PastMatch, TeamForm } from './football-data.service';
 
 type Mode = 'both' | 'either' | 'home' | 'away';
@@ -72,7 +72,7 @@ function readSettings(): Partial<{ market: Market; threshold: number; mode: Mode
 
 @Component({
   selector: 'app-root',
-  imports: [DatePipe],
+  imports: [DatePipe, NgTemplateOutlet],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })

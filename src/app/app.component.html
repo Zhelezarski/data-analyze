@@ -30,37 +30,29 @@
 </header>
 
 <main class="wrap">
-  <!-- Market -->
-  <section class="markets" role="radiogroup" aria-label="Market">
-    @for (k of marketKeys; track k) {
-      <button type="button" role="radio" class="market" [class.on]="market() === k"
-              [attr.aria-checked]="market() === k" (click)="market.set(k)">
-        <span class="tile tile-lg" aria-hidden="true">
-          <i class="half hit"></i><i class="half" [class.hit]="k === 'eachHalf'" [class.off]="k === 'htBtts'"></i>
-        </span>
-        <span class="market-text">
-          <span class="market-name">{{ markets[k].label }}</span>
-          <span class="market-rule">{{ markets[k].rule }}</span>
-        </span>
-      </button>
-    }
-  </section>
-
-  <!-- Rule, written as a sentence -->
-  <section class="rule" aria-label="Rule">
-    <span class="rule-word" id="lbl-th">At least</span>
-    <div class="seg seg-num" role="radiogroup" aria-labelledby="lbl-th">
-      @for (n of thresholds; track n) {
-        <button type="button" role="radio" [class.on]="threshold() === n" [attr.aria-checked]="threshold() === n"
-                (click)="threshold.set(n)">{{ n }}</button>
+  <!-- Market + rule -->
+  <section class="controls">
+    <div class="seg seg-market" role="radiogroup" aria-label="Market">
+      @for (k of marketKeys; track k) {
+        <button type="button" role="radio" [class.on]="market() === k" [attr.aria-checked]="market() === k"
+                [title]="markets[k].rule" (click)="market.set(k)">{{ markets[k].label }}</button>
       }
     </div>
-    <span class="rule-word" id="lbl-mode">of their last 5, for</span>
-    <div class="seg" role="radiogroup" aria-labelledby="lbl-mode">
-      @for (m of modes; track m.key) {
-        <button type="button" role="radio" [class.on]="mode() === m.key" [attr.aria-checked]="mode() === m.key"
-                (click)="mode.set(m.key)">{{ m.label }}</button>
-      }
+    <div class="rule">
+      <span class="rule-word" id="lbl-th">at least</span>
+      <div class="seg seg-num" role="radiogroup" aria-labelledby="lbl-th">
+        @for (n of thresholds; track n) {
+          <button type="button" role="radio" [class.on]="threshold() === n" [attr.aria-checked]="threshold() === n"
+                  (click)="threshold.set(n)">{{ n }}</button>
+        }
+      </div>
+      <span class="rule-word" id="lbl-mode">of last 5, for</span>
+      <div class="seg" role="radiogroup" aria-labelledby="lbl-mode">
+        @for (m of modes; track m.key) {
+          <button type="button" role="radio" [class.on]="mode() === m.key" [attr.aria-checked]="mode() === m.key"
+                  (click)="mode.set(m.key)">{{ m.label }}</button>
+        }
+      </div>
     </div>
   </section>
 
@@ -122,8 +114,7 @@
   @if (rows().length) {
     <p class="key">
       <span class="tile" aria-hidden="true"><i class="half hit"></i><i class="half" [class.hit]="market() === 'eachHalf'" [class.off]="market() === 'htBtts'"></i></span>
-      <span>Each square is one past game, oldest to newest. Left side is the 1st half, right side the 2nd.
-      Dark green means the game counted; light green means there were goals, but not enough.</span>
+      <span>{{ markets[market()].rule }}. One square per past game, oldest to newest; left half is the 1st half, right half the 2nd. Filled = counted.</span>
     </p>
   }
 
@@ -144,29 +135,13 @@
                   @default { <span>{{ f.start * 1000 | date: 'HH:mm' }}</span> }
                 }
               </span>
-              <span class="sides">
-                @for (s of vm.sides; track s.key) {
-                  <span class="side">
-                    <span class="team">{{ s.name }}</span>
-                    <span class="form">
-                      @if (s.form) {
-                        @for (t of s.tiles; track t.key) {
-                          <span class="tile" [class.empty]="t.empty" [title]="t.title">
-                            <i class="half" [class]="t.left"></i><i class="half" [class]="t.right"></i>
-                          </span>
-                        }
-                      } @else if (vm.row.error) {
-                        <span class="form-note">No data</span>
-                      } @else {
-                        @for (i of thresholds; track i) { <span class="tile skeleton"></span> }
-                      }
-                    </span>
-                    <span class="tally" [class.ok]="s.ok">
-                      @if (s.form) { {{ s.count }}<span class="tally-of">/{{ s.form.matches.length }}</span> }
-                    </span>
-                  </span>
-                }
-              </span>
+              <span class="team team-h" [class.ok]="vm.sides[0].ok">{{ vm.sides[0].name }}</span>
+              <span class="form form-h"><ng-container [ngTemplateOutlet]="formTpl" [ngTemplateOutletContext]="{ $implicit: vm.sides[0], err: vm.row.error }" /></span>
+              <span class="tally tally-h" [class.ok]="vm.sides[0].ok">@if (vm.sides[0].form) { {{ vm.sides[0].count }} }</span>
+              <span class="sep" aria-hidden="true"></span>
+              <span class="tally tally-a" [class.ok]="vm.sides[1].ok">@if (vm.sides[1].form) { {{ vm.sides[1].count }} }</span>
+              <span class="form form-a"><ng-container [ngTemplateOutlet]="formTpl" [ngTemplateOutletContext]="{ $implicit: vm.sides[1], err: vm.row.error }" /></span>
+              <span class="team team-a" [class.ok]="vm.sides[1].ok">{{ vm.sides[1].name }}</span>
               <svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5 10 12.5 15 7.5" /></svg>
             </button>
 
@@ -218,6 +193,20 @@
       }
     </div>
   }
+
+  <ng-template #formTpl let-s let-err="err">
+    @if (s.form) {
+      @for (t of s.tiles; track t.key) {
+        <span class="tile" [class.empty]="t.empty" [title]="t.title">
+          <i class="half" [class]="t.left"></i><i class="half" [class]="t.right"></i>
+        </span>
+      }
+    } @else if (err) {
+      <span class="form-note">No data</span>
+    } @else {
+      @for (i of thresholds; track i) { <span class="tile skeleton"></span> }
+    }
+  </ng-template>
 
   <footer class="foot">
     Results from football-data.org’s free plan, which covers about a dozen top competitions.
